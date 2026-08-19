@@ -2,14 +2,27 @@ FeatureScript 3044;
 import(path : "onshape/std/common.fs", version : "3044.0");
 
 /*
+ * Enum defining selectable internal lattice topologies.
+ */
+export enum LatticeType
+{
+    annotation { "Name" : "BCC (Body-Centered Cubic)" }
+    BCC,
+    annotation { "Name" : "Double Octagon" }
+    DOUBLE_OCTAGON
+}
+
+/*
  * Laptop Corner Lattice Guard
- * Generates a protective quarter-cylinder corner guard for laptops featuring an inner seating
- * groove, a hollow interior shell, and an internal Body-Centered Cubic (BCC) shock lattice.
+ * Parametric protective corner guard with switchable internal lattice structures.
  */
 annotation { "Feature Type Name" : "Laptop Corner Lattice Guard" }
 export const laptopCornerGuard = defineFeature(function(context is Context, id is Id, definition is map)
     precondition
     {
+        annotation { "Name" : "Lattice Type", "UIHint" : "SHOW_LABEL" }
+        definition.latticeType is LatticeType;
+
         annotation { "Name" : "Outer Radius", "Description" : "Outer radial arc of the protective corner guard" }
         isLength(definition.outerRadius, { (millimeter) : [10, 35, 100] } as LengthBoundSpec);
 
@@ -28,16 +41,17 @@ export const laptopCornerGuard = defineFeature(function(context is Context, id i
         annotation { "Name" : "Solid Skin Thickness", "Description" : "Wall thickness for the solid outer protective boundary" }
         isLength(definition.skinThickness, { (millimeter) : [0.5, 1.5, 5] } as LengthBoundSpec);
 
-        annotation { "Name" : "Lattice Cell Size", "Description" : "Bounding cube length for individual BCC unit cells" }
+        annotation { "Name" : "Lattice Cell Size", "Description" : "Bounding cube length for individual unit cells" }
         isLength(definition.cellSize, { (millimeter) : [5, 10, 25] } as LengthBoundSpec);
 
         annotation { "Name" : "Lattice Strut Radius", "Description" : "Cross-sectional cylinder radius for internal lattice struts" }
         isLength(definition.strutRadius, { (millimeter) : [0.3, 0.8, 3] } as LengthBoundSpec);
     }
     {
-        println("Started");
+        println("=== STARTING QUARTER-GUARD GENERATION ===");
+        println("Selected Lattice Topology: " ~ definition.latticeType);
 
-        // Main quarter-cylinder outer shell sketch and extrusion
+        // Outer quarter-cylinder shell creation
         var skMain = newSketchOnPlane(context, id + "skMain", {
             "sketchPlane" : plane(vector(0, 0, 0) * meter, vector(0, 0, 1))
         });
@@ -61,10 +75,8 @@ export const laptopCornerGuard = defineFeature(function(context is Context, id i
             "endBound" : BoundingType.BLIND,
             "endDepth" : definition.height
         });
-        
-        println("Quarter guard done");
 
-        // Laptop seating groove cutout
+        // Seating groove cutout creation
         var zGroove = (definition.height - definition.grooveHeight) / 2;
         var skGroove = newSketchOnPlane(context, id + "skGroove", {
             "sketchPlane" : plane(vector(0, 0, zGroove), vector(0, 0, 1))
@@ -125,7 +137,6 @@ export const laptopCornerGuard = defineFeature(function(context is Context, id i
 
         var cavityBody = qCreatedBy(id + "extCavity", EntityType.BODY);
 
-        // Hollow main body while preserving cavity tool for trimming struts
         opBoolean(context, id + "hollowShell", {
             "tools" : cavityBody,
             "targets" : qCreatedBy(id + "extMain", EntityType.BODY),
@@ -133,7 +144,7 @@ export const laptopCornerGuard = defineFeature(function(context is Context, id i
             "keepTools" : true
         });
 
-        // Generation of Body-Centered Cubic (BCC) lattice geometry
+        // Unit cell spatial iteration loop
         var s = definition.cellSize;
         var r = definition.strutRadius;
         var zMax = definition.height - definition.skinThickness;
@@ -157,50 +168,129 @@ export const laptopCornerGuard = defineFeature(function(context is Context, id i
                     {
                         var cCenter = cellOrigin + vector(0.5, 0.5, 0.5) * s;
 
-                        var corners = [
-                            cellOrigin + vector(0, 0, 0) * s,
-                            cellOrigin + vector(1, 0, 0) * s,
-                            cellOrigin + vector(1, 1, 0) * s,
-                            cellOrigin + vector(0, 1, 0) * s,
-                            cellOrigin + vector(0, 0, 1) * s,
-                            cellOrigin + vector(1, 0, 1) * s,
-                            cellOrigin + vector(1, 1, 1) * s,
-                            cellOrigin + vector(0, 1, 1) * s
-                        ];
-
-                        for (var c = 0; c < 8; c += 1)
+                        if (definition.latticeType == LatticeType.BCC)
                         {
-                            var strutId = id + ("strut" ~ strutCount);
-                            fCylinder(context, strutId, {
-                                "bottomCenter" : cCenter,
-                                "topCenter" : corners[c],
-                                "radius" : r
-                            });
-                            strutBodies = append(strutBodies, qCreatedBy(strutId, EntityType.BODY));
-                            strutCount += 1;
+                            // Body-Centered Cubic (BCC) Topology
+                            var corners = [
+                                cellOrigin + vector(0, 0, 0) * s,
+                                cellOrigin + vector(1, 0, 0) * s,
+                                cellOrigin + vector(1, 1, 0) * s,
+                                cellOrigin + vector(0, 1, 0) * s,
+                                cellOrigin + vector(0, 0, 1) * s,
+                                cellOrigin + vector(1, 0, 1) * s,
+                                cellOrigin + vector(1, 1, 1) * s,
+                                cellOrigin + vector(0, 1, 1) * s
+                            ];
+
+                            for (var c = 0; c < 8; c += 1)
+                            {
+                                var strutId = id + ("strut" ~ strutCount);
+                                fCylinder(context, strutId, {
+                                    "bottomCenter" : cCenter,
+                                    "topCenter" : corners[c],
+                                    "radius" : r
+                                });
+                                strutBodies = append(strutBodies, qCreatedBy(strutId, EntityType.BODY));
+                                strutCount += 1;
+                            }
+                        }
+                        else if (definition.latticeType == LatticeType.DOUBLE_OCTAGON)
+                        {
+                            // Double Octagon Structural Topology
+                            var offset = 0.25;
+                            var botRing = [
+                                cellOrigin + vector(offset, 0, 0) * s,
+                                cellOrigin + vector(1 - offset, 0, 0) * s,
+                                cellOrigin + vector(1, offset, 0) * s,
+                                cellOrigin + vector(1, 1 - offset, 0) * s,
+                                cellOrigin + vector(1 - offset, 1, 0) * s,
+                                cellOrigin + vector(offset, 1, 0) * s,
+                                cellOrigin + vector(0, 1 - offset, 0) * s,
+                                cellOrigin + vector(0, offset, 0) * s
+                            ];
+
+                            var topRing = [];
+                            for (var k = 0; k < 8; k += 1)
+                            {
+                                topRing = append(topRing, botRing[k] + vector(0, 0, 1) * s);
+                            }
+
+                            // Generate horizontal perimeter ring struts, vertical ties, and interior double-octagonal cross braces
+                            for (var k = 0; k < 8; k += 1)
+                            {
+                                var nextK = (k + 1) % 8;
+
+                                // Bottom octagonal ring segment
+                                var sIdBot = id + ("strut" ~ strutCount);
+                                fCylinder(context, sIdBot, {
+                                    "bottomCenter" : botRing[k],
+                                    "topCenter" : botRing[nextK],
+                                    "radius" : r
+                                });
+                                strutBodies = append(strutBodies, qCreatedBy(sIdBot, EntityType.BODY));
+                                strutCount += 1;
+
+                                // Top octagonal ring segment
+                                var sIdTop = id + ("strut" ~ strutCount);
+                                fCylinder(context, sIdTop, {
+                                    "bottomCenter" : topRing[k],
+                                    "topCenter" : topRing[nextK],
+                                    "radius" : r
+                                });
+                                strutBodies = append(strutBodies, qCreatedBy(sIdTop, EntityType.BODY));
+                                strutCount += 1;
+
+                                // Vertical riser strut
+                                var sIdVert = id + ("strut" ~ strutCount);
+                                fCylinder(context, sIdVert, {
+                                    "bottomCenter" : botRing[k],
+                                    "topCenter" : topRing[k],
+                                    "radius" : r
+                                });
+                                strutBodies = append(strutBodies, qCreatedBy(sIdVert, EntityType.BODY));
+                                strutCount += 1;
+                                
+                                // Bottom diagonal cross brace to center node
+                                var sIdDiagBot = id + ("strut" ~ strutCount);
+                                fCylinder(context, sIdDiagBot, {
+                                    "bottomCenter" : cCenter,
+                                    "topCenter" : botRing[k],
+                                    "radius" : r
+                                });
+                                strutBodies = append(strutBodies, qCreatedBy(sIdDiagBot, EntityType.BODY));
+                                strutCount += 1;
+                                
+                                // Top diagonal cross brace to center node
+                                var sIdDiagTop = id + ("strut" ~ strutCount);
+                                fCylinder(context, sIdDiagTop, {
+                                    "bottomCenter" : cCenter,
+                                    "topCenter" : topRing[k],
+                                    "radius" : r
+                                });
+                                strutBodies = append(strutBodies, qCreatedBy(sIdDiagTop, EntityType.BODY));
+                                strutCount += 1;
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Lattice trimming and final assembly
+        // Lattice trimming and assembly execution
         if (size(strutBodies) > 0)
         {
-            // Intersect lattice strut union with interior cavity space
             opBoolean(context, id + "trimLattice", {
                 "tools" : qUnion(strutBodies),
                 "targets" : cavityBody,
                 "operationType" : BooleanOperationType.SUBTRACT_COMPLEMENT
             });
 
-            // Merge trimmed lattice solid with main outer guard shell
             opBoolean(context, id + "finalMerge", {
                 "tools" : qUnion([cavityBody, qCreatedBy(id + "extMain", EntityType.BODY)]),
                 "operationType" : BooleanOperationType.UNION
             });
         }
 
-        println("Finished");
+        println("=== GENERATION SUCCESSFUL ===");
     }
 );
