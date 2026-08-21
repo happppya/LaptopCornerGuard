@@ -26,7 +26,7 @@ def get_path_length(u_frac, params):
     Nleg2 = params['Nleg2']
     ext_len = params['ext_len']
     arc_len = params['arc_len']
-    
+
     if u_frac <= Nleg1:
         return (u_frac / Nleg1) * ext_len if Nleg1 > 0 else 0.0
     elif u_frac <= Nleg1 + Narc:
@@ -204,8 +204,11 @@ def run(context):
             'hole_depth': 1.5,    # Hole Depth (cm)
             'cell_size': 0.8,     # Target Cell Size (cm)
             'strut_radius': 0.07  # Strut Radius (cm)
+            
+            # You can optionally specify groove_width or edit the percentage of the total length
+            # 'groove_width': 3   # Groove Width (cm)
         }
-
+        
         r_thick = params['r_out'] - params['r_in']
         r_mid = (params['r_in'] + params['r_out']) / 2.0
         arc_len = r_mid * (math.pi / 2.0)
